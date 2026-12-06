@@ -36,6 +36,14 @@
 #include "nnsdk/ini.h"
 #include "loader/imports.h"
 #include "nnsdk/picture_input.h"
+#if __has_include("gyro_motion/motion.h")
+#include "gyro_motion/motion.h"
+#define RISE_OPTIONAL_GYRO 1
+#endif
+#if __has_include("game_rumble/game_rumble.h")
+#include "game_rumble/game_rumble.h"
+#define RISE_OPTIONAL_RUMBLE 1
+#endif
 
 namespace {
 
@@ -745,6 +753,8 @@ void on_cmd(android_app* app, int32_t cmd) {
         g_window_state.window = app->window;
         if (!g_cfg.native_window) {  // la primera: arranca el juego
             g_cfg.native_window = app->window;
+            g_cfg.window_width = ANativeWindow_getWidth(app->window);
+            g_cfg.window_height = ANativeWindow_getHeight(app->window);
             g_window_state.serial = g_window_state.done = 1;
             pthread_t thread;
             pthread_create(&thread, nullptr, game_main, nullptr);
@@ -781,6 +791,47 @@ void on_cmd(android_app* app, int32_t cmd) {
 }  // namespace
 
 // ---- los controles táctiles y el menú de controles (android/java: GameActivity, TouchPad, SettingsMenu) ----------
+#ifdef RISE_OPTIONAL_GYRO
+namespace {
+void publish_motion(const rise_motion::Packet* packet) {
+    using Publish = void (*)(const rise_motion::Packet*);
+    static std::atomic<Publish> cached{nullptr};
+    Publish publish = cached.load();
+    if (!publish) {
+        publish = reinterpret_cast<Publish>(nnsdk_symbol("rise_motion_publish"));
+        if (publish) cached.store(publish);
+    }
+    if (publish) publish(packet);
+}
+}
+extern "C" JNIEXPORT void JNICALL Java_io_github_iamwilmar_mhriseport_RiseGyroMotionModule_nativeSample(
+        JNIEnv*, jclass, jlong timestamp, jfloat ax, jfloat ay, jfloat az, jfloat gx, jfloat gy, jfloat gz,
+        jint rotation, jint sensitivity, jint deadzone, jint smoothing, jboolean shock, jboolean yaw, jboolean pitch) {
+    const rise_motion::Packet packet{timestamp, {ax, ay, az}, {gx, gy, gz}, rotation, sensitivity, deadzone,
+                                      smoothing, bool(shock), bool(yaw), bool(pitch)};
+    publish_motion(&packet);
+}
+extern "C" JNIEXPORT void JNICALL Java_io_github_iamwilmar_mhriseport_RiseGyroMotionModule_nativeReset(JNIEnv*, jclass) {
+    publish_motion(nullptr);
+}
+#endif
+#ifdef RISE_OPTIONAL_RUMBLE
+extern "C" JNIEXPORT jlong JNICALL Java_io_github_iamwilmar_mhriseport_RiseGameRumbleModule_nativeRead(JNIEnv*, jclass) {
+    using Read = bool (*)(float*, float*);
+    static std::atomic<Read> cached{nullptr};
+    Read read = cached.load();
+    if (!read) {
+        read = reinterpret_cast<Read>(nnsdk_symbol("rise_rumble_read"));
+        if (read) cached.store(read);
+    }
+    float left = 0, right = 0;
+    if (read) read(&left, &right);
+    uint32_t low = 0, high = 0;
+    memcpy(&low, &left, sizeof low);
+    memcpy(&high, &right, sizeof high);
+    return static_cast<jlong>(uint64_t(low) | (uint64_t(high) << 32));
+}
+#endif
 #ifdef MHRISE_LUA_DEBUG
 #include "loader/rise_touch.h"
 #include "loader/rise_hud_layout.h"
@@ -831,18 +882,22 @@ extern "C" JNIEXPORT jint JNICALL Java_io_github_iamwilmar_mhriseport_GameActivi
     return 1;
 #endif
 }
-extern "C" JNIEXPORT void JNICALL Java_io_github_iamwilmar_mhriseport_GameActivity_nativeTargetLock(JNIEnv*, jclass, jint action) {
-#ifdef MHRISE_LUA_DEBUG
-    rise_touch::target(action);
-#endif
-}
-
 extern "C" JNIEXPORT void JNICALL Java_io_github_iamwilmar_mhriseport_GameActivity_nativeHudPosition(JNIEnv*, jclass, jint part, jfloat x, jfloat y) {
 #ifdef MHRISE_LUA_DEBUG
     rise_hud_layout::position(part, x, y);
 #endif
 }
-
+extern "C" JNIEXPORT jboolean JNICALL Java_io_github_iamwilmar_mhriseport_GameActivity_nativeRadialGeometry(
+    JNIEnv* env, jclass, jfloatArray out) {
+#ifdef MHRISE_LUA_DEBUG
+    float geometry[5];
+    if (out && env->GetArrayLength(out) >= 5 && rise_touch::radial_geometry(geometry)) {
+        env->SetFloatArrayRegion(out, 0, 5, geometry);
+        return JNI_TRUE;
+    }
+#endif
+    return JNI_FALSE;
+}
 // Lo que tocan los dedos: los botones de la consola (bits de NpadButton), qué sticks lleva un dedo (bit 0 el izquierdo,
 // bit 1 el derecho) y dónde (de -1 a 1, y hacia arriba positivo).
 extern "C" JNIEXPORT void JNICALL Java_io_github_iamwilmar_mhriseport_GameActivity_nativeTouch(JNIEnv*, jclass, jlong buttons,

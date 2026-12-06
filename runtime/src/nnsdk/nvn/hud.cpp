@@ -26,6 +26,9 @@
 #include "nnsdk/nvn/nvn.h"
 #include "nnsdk/runtime.h"
 #include "nnsdk/ini.h"
+#if __has_include("performance_hud/performance_hud.h")
+#include "performance_hud/performance_hud.h"
+#endif
 
 namespace nvn::hud {
 struct Buffer {
@@ -167,7 +170,11 @@ public:
                 region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
                 region.imageOffset = {kX, kY, 0};
                 region.imageExtent = {bw, bh, 1};
-                overlay_copy(cmd, b, image, region);
+#if __has_include("performance_hud/performance_hud.h")
+                if (!performance_hud::record(uploads.performance, cmd, image, extent, format,
+                        reinterpret_cast<const uint32_t*>(b.data), kStatsW, bw, bh, true, bgra))
+#endif
+                    overlay_copy(cmd, b, image, region);
             }
         } else if (!hidden_ && extent.width >= kX + kW && extent.height >= kY + kH && reserve(uploads.counter, kW, kH)) {
             Buffer& b = *uploads.counter;
@@ -176,7 +183,11 @@ public:
             region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             region.imageOffset = {kX, kY, 0};
             region.imageExtent = {kW, kH, 1};
-            overlay_copy(cmd, b, image, region);
+#if __has_include("performance_hud/performance_hud.h")
+            if (!performance_hud::record(uploads.performance, cmd, image, extent, format,
+                    reinterpret_cast<const uint32_t*>(b.data), kW, kW, kH, false, bgra))
+#endif
+                overlay_copy(cmd, b, image, region);
         }
         record_panel(uploads, cmd, image, extent, bgra, now);
     }
@@ -471,9 +482,11 @@ private:
     // PowerVR kernels have. -1 where none of them can be read (most phones keep them from apps on newer Android).
     int gpu_busy() {
         static const char* const kPaths[] = {"/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
-                                             "/sys/class/kgsl/kgsl-3d0/gpubusy", "/sys/kernel/gpu/gpu_busy"};
+                                             "/sys/class/kgsl/kgsl-3d0/gpubusy", "/sys/kernel/gpu/gpu_busy",
+                                             "/sys/kernel/ged/hal/gpu_utilization"};
+        constexpr int kCount = sizeof kPaths / sizeof kPaths[0];
         char buf[64];
-        for (int k = gpu_source_ >= 0 ? gpu_source_ : 0; k < 3; k++) {
+        for (int k = gpu_source_ >= 0 ? gpu_source_ : 0; k < kCount; k++) {
             if (gpu_source_ == -1) break;
             if (!read_file(kPaths[k], buf, sizeof buf)) {
                 if (gpu_source_ >= 0) return -1;  // (it was readable a moment ago: a hiccup)

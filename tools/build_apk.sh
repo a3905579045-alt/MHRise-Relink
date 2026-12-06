@@ -27,7 +27,7 @@ if [ "$RELEASE" = 1 ]; then
 else
   BUILD_TYPE=RelWithDebInfo BUILD="$BUILD_ROOT/android" DEBUG_FLAG="--debug-mode"
 fi
-STAGE="$BUILD_ROOT/apk"
+STAGE="${APK_STAGE:-$BUILD_ROOT/apk}"
 APK="${APK_OUT:-$BUILD_ROOT/mhriseport.apk}"
 PACKAGE="${PACKAGE:-}"
 # LUA_LAB=1: with the Lua runtime for mods (Lua, Dear ImGui, FreeType and JSON fetched by CMake; the releases have it)
@@ -110,7 +110,7 @@ JAVA_CLASSPATH="$JAR:$STAGE/mod-archive.jar"
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) JAVA_CLASSPATH="$(cygpath -m "$JAR");$(cygpath -m "$STAGE/mod-archive.jar")" ;;
 esac
-javac -Xlint:-options --release 11 -encoding UTF-8 -classpath "$JAVA_CLASSPATH" -d "$STAGE/classes" $(find "$ROOT/android/java" -name '*.java')
+javac -Xlint:-options --release 11 -encoding UTF-8 -classpath "$JAVA_CLASSPATH" -d "$STAGE/classes" $(find "$ROOT/android/java" "$ROOT/modules" -name '*.java' ! -path '*/tests/*')
 run_d8 --release --min-api 30 --lib "$JAR" --output "$STAGE" "$STAGE/mod-archive.jar" $(find "$STAGE/classes" -name '*.class')
 build_apk_display_done "Java classes and DEX"
 
@@ -125,11 +125,14 @@ python3 "$ROOT/tools/apk_notices.py" "$STAGE/assets/licenses" "${NOTICE_ARGS[@]}
 if [ "$LUA_LAB" = 1 ]; then echo 1 > "$STAGE/assets/lua_build"; fi
 # The Citrus curves for Steam saves (SaveData.java)
 cp "$ROOT/android/assets/citrus_curves.bin" "$STAGE/assets/"
+for assets in "$ROOT"/modules/*/assets; do
+  [ ! -d "$assets" ] || cp -R "$assets/." "$STAGE/assets/"
+done
 "$BT/aapt2" compile --dir "$ROOT/android/res" -o "$STAGE/res.zip"
 MANIFEST="$ROOT/android/AndroidManifest.xml" RENAME=()
 if [ -n "$PACKAGE" ]; then
   MANIFEST="$STAGE/AndroidManifest.xml"
-  sed "s|android:label=\"MH Rise port\"|android:label=\"${LABEL:-MH Rise port ($PACKAGE)}\"|" \
+  sed "s|android:label=\"MHRise Relink\"|android:label=\"${LABEL:-MHRise Relink ($PACKAGE)}\"|" \
     "$ROOT/android/AndroidManifest.xml" > "$MANIFEST"
   RENAME=(--rename-manifest-package "$PACKAGE")
 fi

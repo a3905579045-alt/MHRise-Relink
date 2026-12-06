@@ -79,6 +79,11 @@ struct Options {
     // Eden quita las barreras de grupo (BAR) dentro de control de flujo condicional; con esto se dejan (correcto si el
     // flujo es uniforme en el grupo, como un bucle con el mismo número de vueltas para todos).
     bool keep_conditional_barriers = false;
+    // Textures and images whose handle, at (cbuf_index << 16 | cbuf_offset), the game binds to an integer format
+    // (R32UI…). NVN only knows the handle when drawing, so the runtime says which ones it has seen (program.cpp);
+    // Eden then declares them with an integer type. As floats, ARM's driver read and wrote nothing through them.
+    const uint32_t* integer_handles = nullptr;
+    uint32_t integer_handles_count = 0;
     uint32_t workgroup[3] = {1, 1, 1};
     // Bindless de los uniform buffers del juego: arrays con índice dinámico contados hasta el final del cbuf (64 KB), con
     // la máscara y el sampler fijo del handle, y movidos al set 1. Sin esto (<datos>/no_bindless_arrays al traducir), como
@@ -94,6 +99,7 @@ struct Options {
     // Tessellation evaluation: the domain instead, 1 + Eden's TessPrimitive (isolines, triangles, quads); 0, isolines.
     // NVN keeps it out of the shader's code; nvn::tess_domain reads it from what the control shader writes.
     int input_topology = 0;
+    bool tess_low_detail = false;  // Tessellation control: cap positive levels at one, keeping the evaluation domain.
     // Vertex: el tipo de cada atributo según el formato con el que llega (4 bits por atributo, el AttributeType de Eden:
     // 0 float, 1 entero con signo, 2 sin signo, 3 y 4 enteros que se pasan a float). El Maxwell lee los atributos
     // enteros tal cual, como bits en el registro; Vulkan solo define un formato UINT/SINT en una entrada entera. Con todo

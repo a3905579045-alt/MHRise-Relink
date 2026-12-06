@@ -69,6 +69,12 @@ public:
         return Shader::TexturePixelFormat::A8B8G8R8_UNORM;
     }
     bool IsTexturePixelFormatInteger(u32) override { return false; }
+    bool IsTexturePixelFormatIntegerAt(u32 index, u32 offset) override {
+        const uint32_t at = index << 16 | offset;
+        for (uint32_t k = 0; k < options_.integer_handles_count; k++)
+            if (options_.integer_handles[k] == at) return true;
+        return false;
+    }
     u32 ReadViewportTransformState() override { return 1; }
     u32 TextureBoundBuffer() const override { return texture_bound_; }
     // Gráficos: lo dice la cabecera (SPH), como en Eden con un GPU de verdad (más la pila CRS). Compute no
@@ -490,6 +496,7 @@ bool translate(const uint8_t* code, size_t max_size, const Options& options, Tra
                 if (options.subgroup_stages & kVkStage[k]) profile.supported_subgroup_stages |= 1u << k;
         }
         Shader::RuntimeInfo runtime{};
+        runtime.tess_low_detail = options.tess_low_detail;
         // NVN enlaza las etapas en el momento del draw (un programa por etapa): se asume que la etapa
         // anterior escribe todos los atributos genéricos, o Eden no declararía las entradas.
         // Solo genéricos y posición: con todo marcado, un geometry shader arrastraba como entradas valores

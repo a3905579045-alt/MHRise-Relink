@@ -8,42 +8,51 @@ replace existing I2F black-line fixes, or attempt the deferred moving-scene flic
 | Feature | Implementation | Behavior |
 | --- | --- | --- |
 | Custom touch-button icon | Controls.isCustomIcon, SettingsMenu, TouchPad | Replaces an existing on-screen game button's default drawing with a user image; original proportions and alpha silhouette are kept without clipping to preset shapes. Existing layout image import/export is reused. |
+| Preset and combo names | LayoutFiles.java, Controls.java, SettingsMenu.java | Saved presets 1–20 can be renamed; replacing a preset retains its name. Combo names reuse the existing per-bar labels, appear in menu/wheel selectors and survive layout export/import. Combo appearance opens the existing image picker and preserves the image proportions and touch silhouette. Empty names restore numbered defaults. |
+| Four wirebug shortcuts | modules/wirebug_mode, TouchPad.java | One optional module owns A/X/B/X+A touch shortcuts and the shared wirebug icon. A, X and X+A follow the game's current weapon, draw state, operation type and shoulder swap; B retains its existing ZL+B wirefall binding. Removing the directory hides all four controls and editor entries, disables their output and stops the mode probe, while ordinary inputs and other modules remain available. The new slot is appended to preserve all previous control IDs and saved layouts. |
 | Auto ZR | android/java/io/github/iamwilmar/mhriseport/RiseAutoZr.java | One-third touch-stick travel, sheathed weapon, gameplay input enabled; native ZR with hysteresis. Action buttons suspend it. |
 | Auto ZR switch | RiseAutoZrSwitch.java | Separate on-screen control and settings switch; saved in controls preferences and layout exports. |
-| Large-monster lock | RiseTargetLock.java, runtime/src/loader/rise_target_lock.lua.h | Tap Lock to cycle eligible living large monsters, then unlock. Hold at least 500 ms to unlock. Restores the previous camera mode. |
-| Menu drag and tap | RiseMenuPointerTouch.java, rise_menu_pointer.cpp, rise_menu_pointer.lua.h | Touch down/move/up are sent to the live GUI hit-test. Menu and item-pouch drags select the item under the finger continuously; a short release confirms it after revalidation. The old D-pad swipe conversion is removed. |
-| Hunt item bar | RiseItemBarTouch.java | Tap Y, horizontal swipe L+A/L+Y. Gradual high-resolution drags retain their pointer until the switch threshold. |
-| Button sequencing | RiseButtonPulse.java | Item-bar selection holds L 65 ms before A/Y; pulses last 100 ms and have a release interval. Menu taps use the live GUI pointer route. |
+| Custom action bars | modules/action_bars, Controls.java, SettingsMenu.java | Each of the existing 20 layouts contains one base bar and 20 custom bars, with independent names (up to 24 UTF-16 units), button positions, styles, combos and wheel mappings. Names follow preferences, layout exports and village/quest snapshots. Removing the module restores 14 visible bars while retaining all 21 stored slots and their names; controller binding selectors stay global. |
+| Action wheels | RiseTouchWheel.java, TouchPad.java | Touch controls → Action wheels has three collapsed A / X / ZR rows; expand one to edit its switch and four combo branches. Existing wheel assignments stay saved per action bar. A selected branch replaces the primary output. Cancel, layout changes and pause release all wheel inputs. Original Auto ZR remains unchanged. |
+| Main-button camera swipe | modules/wheel_camera_swipe, TouchPad.java | Each expanded A / X / ZR wheel has an independent Allow single-button camera swipe toggle, off by default. Enabled: dragging that main button holds its primary action and uses the existing camera swipe; the four open branches remain tappable. Disabled or removed: dragging selects wheel branches as before. This module owns its three preferences and optional-layout JSON keys, independently of blank-screen and ordinary button camera switches. Removing its directory and rebuilding removes its settings without affecting other input modules. |
+| DSH screen gestures | RiseDshGesture.java, TouchPad.java | Replaces Java dispatch to the former direct menu/item-pouch pointer and hunt item-bar gesture. A blank right-side touch supports camera swipe or tap-to-A; eligible left-side zones provide latched D-pad directions or tap/long-press A. Button-assisted camera swipe remains available while a game button is held. The existing physical/virtual left stick and this project's Auto ZR path remain in place. |
+| Shortcut-palette swipe | RiseDshGesture.java, TouchPad.java | Reuses the stable-1340 APK's dominant-axis D-pad swipe, strict max(screen height × 0.06, 40 px) threshold and direction latch until release. Holding L and starting inside the edited shortcut-palette bounds selects this input even after moving the palette outside its original left-side zone. Directional gestures keep ownership over button-assisted camera swipe; other fingers release independently. |
+| Action-wheel branches (141) | RiseTouchWheel.java, TouchPad.java, modules/wheel_icons | Uses the reference 141's four original direction PNGs, 1.7r spacing, .72r branch radius, screen-edge clamping, 170ms expansion and selected gold rings. Drawing and touch hits share animated geometry. Overlapping main-button and branch hits use normalized center distance, with ties favoring the main button, so a clamped branch cannot steal the A/X/ZR center and its own center remains clickable. An open branch sends its combo on DOWN and holds it until UP; no extra release-time pulse or primary button is added. The current custom pictures remain higher priority. |
 | Game-state bridge | runtime/src/loader/rise_game_state.lua.h, rise_touch.cpp | Uses the existing verified PlayerManager update entry; independent built-in Lua state, no user script or MOD UI needed. |
 | D-pad visibility | RiseDpadToggle.java | Dedicated shortcut toggles the existing D-pad; hiding it releases its held directions. |
 | Floating left stick | RiseFloatingStick.java | A touch in the left movement area creates a temporary stick; releasing hides it. Turning the mode off restores the fixed stick and its saved position. |
-| Map layout | RiseMapLayout.java, rise_map_layout.lua.h | The layout editor moves the quest minimap through its own game View transform. |
-| Item-bar layout | RiseItemBarLayout.java, rise_item_layout.lua.h | Separate game View transform and matching item-bar touch-region offset. |
+| Map layout | RiseMapLayout.java, TouchPad.java, rise_map_layout.lua.h | The editor and drag conversion use the actual game content rectangle relative to the overlay, then apply the renderer's aspect-ratio letterboxing. The quest minimap still moves through its own game View transform. |
+| Item-bar layout | RiseItemBarLayout.java, rise_item_layout.lua.h | The item handle moves `_ItemPanel`'s View once so its attached contents keep their game-defined layout; the independent action prompt remains fixed. |
+| Game shortcut-ring touch | RiseRadialTouch.java, rise_radial_touch.lua.h | Reads the visible ring's actual center and icon positions. Touching an icon and lifting selects its direction through L and the right stick, using the game's Type1 release or Type2 R3 confirmation setting. The ring gets first chance to claim overlapping touch-control areas; other touches keep their normal routing. Menu, pause, layout changes and cancellation clear the operation; MOD windows keep priority. |
+| Palamute button (141) | modules/palamute_ride/RisePalamuteRide.java, assets/palamute_141.png, tests | An independent editable blue-dog button reuses the PALAMUTE layout slot in the village and quests with the weapon sheathed. It follows the actual 141 input: hold the button to output A and release to stop; it is not a one-tap ride request. The former ride-specific Lua/JNI/ActionSlider path is removed. Ordinary village touch A is limited to 100ms; combo and physical-controller input retain their mappings. Delete the single module directory and rebuild to remove the feature. |
+| HUD editor | RiseHudEditor.java, rise_hud_layout.cpp/.h, the six rise_*_layout.lua.h scripts | Handle order, geometry, home positions, viewport conversion and drag clamping live in the editor module. All six game HUD handles use the actual game viewport, including letterbox offsets; the native game-position transforms remain in their own module. |
 | Wirebug and quest-book layout | RiseWirebugLayout.java, rise_quest_layout.lua.h | Independent editor handles and transforms; the JP HUD's `root_HunterWire` and quest target's `_pnl_top` are moved separately. |
 | Weapon scroll / 技书 | RiseWeaponScrollLayout.java, rise_weapon_scroll_layout.lua.h | One editor handle moves the dedicated weapon-technique View once; its scroll icon, diamond base and prompts retain their game-defined relative positions. Other HUD Views remain independent. |
 | HUD transform scheduling | rise_hud_layout.cpp, rise_hud_transform.lua.h | Each HUD module keeps only numeric transform state. Zero offset restores the game position; stable offsets are rechecked at 250 ms rather than every frame. |
 | Touch output | RiseTouchOutput.java | Suppresses identical JNI input packets, preserves stick ownership/release edges, and reduces idle polling without changing the renderer's frame rate. |
-| Button-assisted camera swipe | RiseButtonCameraSwipe.java | A second finger can turn the camera after a virtual game button is held; independent of the ordinary camera-swipe setting. |
+| Legacy Java gesture helpers | RiseMenuPointerTouch.java, RiseItemPouchTouch.java | Kept as source and for existing native module interfaces/tests; TouchPad no longer dispatches ordinary screen gestures through them. |
 | Vulkan display adaptation | runtime/src/nnsdk/nvn/mhgu_display.cpp | MHGU viewport/depth/scissor semantics adapted to Rise draw state; also maps direct-menu input into the displayed picture, excluding black bars. Internal renderer path, not shown in Settings. |
 | Graphics addresses | runtime/src/nnsdk/graphics_profile.h | Version-specific game graphics settings and dynamic resolution; each has its own code guard. |
 
-The Java controls use existing native input merging, so physical-controller buttons remain independent.
-Gesture priority is MOD window / editor / visible virtual controls, then game menu, hunt item bar,
-and hunt camera. A captured gesture cannot change owners just because its pointer moved a little.
-Pause, cancellation, edit mode and view detachment clear synthetic buttons and gesture queues.
-A stale native state sample disables run and hunt item actions; menu navigation remains available.
+The Java controls use the existing single native input merge, so physical-controller buttons remain
+independent. MOD-window and visible virtual-control hits are resolved before blank-screen gesture
+routing; an active touch keeps its original gesture owner. Action-wheel branches use the same merged
+button output. Pause, cancellation, layout changes and view detachment clear gesture and tap queues.
+The previous native menu/item pointer implementations remain available, but there is no Java event
+dispatch into them from TouchPad. The project's original left-stick run/Auto ZR behavior is retained.
 
-Direct menu taps use actual GUI hit tests and SelectItem.ListIndex rather than guessed screen rows.
-Explicit routes cover title/main menus, facility lists, shop buying and the active item-box grid;
-other pages can use their MenuListCtrlBase/ScrollListCtrlBase. Hidden/disabled items, ambiguous
-active managers, changed objects/pages, holds, drags and cancellation do not confirm. This is
-not a promise that every custom game page exposes a supported list controller. The direct-tap
-module has a bounded queue, expires stale events, runs only when needed and uses its own Lua VM.
-The loader asks the renderer for picture-coordinate conversion through nnsdk_game_point, without
-linking the loader to Vulkan or sharing menu logic with the render backend.
+The retained native menu/item pointer implementation uses actual GUI hit tests and
+SelectItem.ListIndex rather than guessed screen rows. Explicit routes cover title/main menus,
+facility lists, shop buying and the active item-box grid; other pages can use their list controller.
+Hidden/disabled items, ambiguous active managers, changed objects/pages, holds, drags and
+cancellation do not confirm. This route remains available to native callers, but TouchPad no longer
+dispatches blank-screen Java touches to it. The module has a bounded queue, expires stale events,
+runs only when needed and uses its own Lua VM. The loader asks the renderer for picture-coordinate
+conversion through nnsdk_game_point, without linking the loader to Vulkan or sharing menu logic with
+the render backend.
 
-The editor exposes separate MAP and ITEMS handles; they are layout controls, not synthetic
-game buttons. Floating-stick, D-pad visibility, map and item positions are saved with the existing
+The editor exposes separate MAP, ITEMS and item-action handles; they are layout controls, not synthetic
+game buttons. Floating-stick, D-pad visibility, map, item and action-prompt positions are saved with the existing
 controls preferences and JSON layouts. MAP refers to the quest minimap, not the full-screen map.
 
 The built-in state bridge is compiled with MHRISE_LUA_DEBUG (the signed build script enables it).
@@ -99,7 +108,7 @@ TargetCameraType.Continue and TargetPossibleType.Possible are both 2 in these tw
 
 ## Checks and limits
 
-Host checks: tools/tests/run_touch_modules.ps1 runs Java gesture, pulse, auto-ZR and lock-button
+Host checks: tools/tests/run_touch_modules.ps1 runs Java DSH screen-gesture and pulse/auto-ZR
 tests, C++ display geometry and version-profile tests, and the embedded state/target scripts
 against Lua mock objects. profile_image_test.cpp additionally checks the real US/JP expanded
 images, pointer-producing instruction pairs, code guards, metadata signatures and enum constants.
@@ -118,3 +127,37 @@ measurement has been made, so no numerical HEAT improvement is claimed.
 The provided JP main was checked against the expanded image with all three NSO segment SHA-256
 hashes. Build success and host mocks do not prove in-game behavior. Menu-state timing, target
 camera behavior, HUD hit regions, real FPS and graphics behavior still need device validation.
+
+## Optional feature modules (2026-12-04)
+
+The selected wheel retention, unified auto-running and features 4–17 live in independent `modules/` directories.
+See [module map and removal procedure](../modules/README.md). The fixed Java bridge uses optional
+class loading; native callers use conditional includes. Both Java and native build inputs follow
+the directories that still exist. Runtime reset releases input only; it preserves saved layouts,
+controller bindings, switches and images. Layout ZIPs include module settings and bounded PNG assets.
+
+`modules/auto_run` owns one run switch and follows the game's selected R/ZR run key. It retains
+the original two button layout slots and legacy preferences for removal fallback; deleting the
+module restores the old Auto ZR path without changing other modules.
+
+`modules/bow_stick_x` independently recognizes the equipped bow and holds the game's selected
+charge key only with the weapon drawn while the touch left stick moves beyond its configured deadzone. It reads the
+same operation-type decision and shooting shoulder getter as BowReadyShot: X for portable
+controls, otherwise R or ZR according to the game's shoulder swap. Centering, menus, the
+item wheel, sheathing and manual actions release its output. Manual Y pauses charging beyond key-up
+until confirmed sheathing or stick/input release; transient HUD resets preserve that pause.
+Sheathed movement can run using the existing auto-run switch and mode. Any stick-assist output suspends both
+automatic run paths without changing their switches. Removing the directory removes its
+weapon/control-mode probe and charge action without changing other modules or saved layouts.
+
+`modules/combo_branches_only` removes standalone combo touch buttons in play and layout editing,
+and hides their Add/Delete/Copy/appearance entries. A/X/ZR wheel branches continue to resolve
+the original combo slots; controller/keyboard bindings and stored layout data remain intact.
+Deleting this module directory restores the original standalone-button policy on rebuild.
+
+`modules/ammo_hud_layout` adds the independent Ammo / 子弹袋 handle to the existing HUD editor.
+It moves the dedicated quest bullet/coating HUD View once, keeping descendant panels and contents
+in the same coordinate space. Its Java file owns the handle geometry; its Lua file owns the
+game-node lookup and transform state. Removing this directory and rebuilding hides that handle
+and drops native slot 6; the original six slots and saved control identifiers remain intact.
+See its [evidence and device-validation limits](../modules/ammo_hud_layout/evidence.md).
